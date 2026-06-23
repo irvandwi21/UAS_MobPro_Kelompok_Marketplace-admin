@@ -28,7 +28,7 @@ export default function Login({ status, canResetPassword }) {
     try {
 
         const response = await axios.post(
-                "http://192.168.115.151:8000/api/admin/login",
+                "http://192.168.18.122:8000/api/admin/login",
                 {
                     email: data.email,
                     password: data.password,

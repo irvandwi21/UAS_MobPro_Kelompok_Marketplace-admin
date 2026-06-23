@@ -2,7 +2,7 @@ import { useState, useEffect } from "react";
 import axios from "axios";
 import AdminLayout from "@/Layouts/AdminLayout";
 
-const BASE_URL = "http://192.168.115.151:8000";
+const BASE_URL = "http://192.168.18.122:8000";
 
 export default function Shipping() {
     const [search, setSearch] = useState("");

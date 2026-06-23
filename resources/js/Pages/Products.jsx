@@ -2,7 +2,7 @@ import { useState, useEffect } from "react";
 import AdminLayout from "@/Layouts/AdminLayout";
 import axios from "axios";
 
-const BASE_URL = "http://192.168.115.151:8000";
+const BASE_URL = "http://192.168.18.122:8000";
 
 export default function Products() {
     // State Manajemen Data API

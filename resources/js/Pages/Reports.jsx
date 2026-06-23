@@ -45,7 +45,7 @@ export default function Reports() {
     useEffect(() => {
         setIsMounted(true);
 
-        const BASE_URL = "http://192.168.115.151:8000";
+        const BASE_URL = "http://192.168.18.122:8000";
         const token = localStorage.getItem("token");
 
         const config = {

@@ -3,7 +3,7 @@ import axios from "axios";
 import AdminLayout from "@/Layouts/AdminLayout";
 
 // BASE_URL dideklarasikan sekali di luar komponen agar global dan aman dari hoisting error
-const BASE_URL = "http://192.168.115.151:8000"; 
+const BASE_URL = "http://192.168.18.122:8000"; 
 
 export default function Orders() {
     const [orders, setOrders] = useState([]);
@@ -16,6 +16,7 @@ export default function Orders() {
         customer: "",
         product: "",
         total: "",
+        payment_method: "Transfer Bank",
         payment: "Lunas"
     });
 
@@ -23,7 +24,6 @@ export default function Orders() {
         fetchOrders();
     }, []);
 
-    // 1. Ketentuan Mapping Data API & items array fallback
     const fetchOrders = async () => {
         try {
             const token = localStorage.getItem("token");
@@ -38,19 +38,33 @@ export default function Orders() {
                 }
             );
 
-            const data = response.data.map((item) => ({
-                db_id: item.id,
-                id: item.order_code, // order.id === order_code untuk kebutuhan parameter route backend
-                customer: item.customer_name,
-                items: item.items || [], // Menyimpan array asli untuk iterasi badge hardware
-                product: item.items?.map(i => i.product_name).join(", ") || "-",
-                total: Number(item.total_price),
-                status: item.shipping_status,
-                payment: item.payment_status,
-                payment_method: item.payment_method,
-                tracking_number: item.tracking_number,
-                date: new Date(item.created_at).toLocaleDateString("id-ID"),
-            }));
+            const data = response.data.map((item) => {
+                // LOGIKA OVERRIDE STATUS BAYAR BERDASARKAN METODE BAYAR
+                let statusBayar = item.payment_status;
+                const method = item.payment_method ? item.payment_method.toUpperCase() : "";
+                
+                if (method === "COD") {
+                    statusBayar = "Pending";
+                } else if (method !== "COD" && method !== "") {
+                    statusBayar = "Lunas";
+                }
+
+                return {
+                    db_id: item.id,
+                    id: item.order_code,
+                    customer: item.customer_name,
+                    phone: item.phone || "-",
+                    address: item.address || "-",
+                    items: item.items || [], 
+                    product: item.items?.map(i => i.product_name).join(", ") || "-",
+                    total: Number(item.total_price),
+                    status: item.shipping_status,
+                    payment: statusBayar, // Menggunakan logika override di atas
+                    payment_method: item.payment_method,
+                    tracking_number: item.tracking_number,
+                    date: new Date(item.created_at).toLocaleDateString("id-ID"),
+                };
+            });
 
             setOrders(data);
         } catch (error) {
@@ -67,8 +81,17 @@ export default function Orders() {
     };
 
     const openAddModal = () => {
-        setForm({ customer: "", product: "", total: "", payment: "Lunas" });
+        setForm({ customer: "", product: "", total: "", payment_method: "Transfer Bank", payment: "Lunas" });
         setShowModal(true);
+    };
+
+    const handlePaymentMethodChange = (e) => {
+        const method = e.target.value;
+        setForm({
+            ...form,
+            payment_method: method,
+            payment: method === "COD" ? "Pending" : "Lunas"
+        });
     };
 
     const simpanPesanan = (e) => {
@@ -81,12 +104,14 @@ export default function Orders() {
         const newOrder = {
             id: "ORD" + Math.floor(100 + Math.random() * 900),
             customer: form.customer,
+            phone: "-",
+            address: "-",
             product: form.product,
             items: [{ product_name: form.product, qty: 1, subtotal: Number(form.total) }],
             total: Number(form.total),
             status: "Diproses",
             payment: form.payment,
-            payment_method: "COD",
+            payment_method: form.payment_method, 
             tracking_number: null,
             date: new Date().toLocaleDateString("id-ID"),
         };
@@ -95,7 +120,6 @@ export default function Orders() {
         setShowModal(false);
     };
 
-    // 5. Ketentuan Tombol Hapus menggunakan order_code (order.id)
     const hapusPesanan = async (id) => {
         if (window.confirm("Apakah Anda yakin ingin menghapus arsip transaksi ini dari database secara permanen?")) {
             try {
@@ -108,7 +132,6 @@ export default function Orders() {
                     },
                 });
 
-                // Mengeluarkan pesanan dari state lokal setelah berhasil
                 setOrders(orders.filter((order) => order.id !== id));
                 alert("Pesanan berhasil dihapus.");
             } catch (error) {
@@ -118,7 +141,6 @@ export default function Orders() {
         }
     };
 
-    // 3 & 4. Ketentuan Dropdown Update Status & Auto Refresh untuk Resi Otomatis Backend
     const updateStatus = async (id, status) => {
         try {
             const token = localStorage.getItem("token");
@@ -134,7 +156,6 @@ export default function Orders() {
                 }
             );
 
-            // Cukup refresh data setelah update status agar nomor resi baru dari backend langsung termuat
             await fetchOrders();
         } catch (error) {
             console.error("Gagal memperbarui status alur:", error);
@@ -183,7 +204,6 @@ export default function Orders() {
         <AdminLayout>
             <div className="space-y-8 p-6 max-w-7xl mx-auto select-none text-zinc-800 dark:text-zinc-100">
 
-                {/* HERO / HEADER PANEL */}
                 <div className="relative overflow-hidden rounded-3xl bg-gradient-to-r from-zinc-900 via-slate-950 to-zinc-950 p-8 text-white shadow-xl border border-zinc-800">
                     <div className="relative z-10 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-6">
                         <div>
@@ -200,7 +220,6 @@ export default function Orders() {
                     </div>
                 </div>
 
-                {/* CARDS STATISTIK */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-6">
                     {[
                         { title: "Total Pesanan", value: orders.length, suffix: "Transaksi" },
@@ -219,7 +238,6 @@ export default function Orders() {
                     ))}
                 </div>
 
-                {/* SEARCH FILTER BOX */}
                 <div className="bg-white dark:bg-zinc-900 p-4 rounded-3xl shadow-md border border-zinc-100 dark:border-zinc-800 flex flex-col sm:flex-row gap-4 items-center">
                     <input
                         type="text"
@@ -241,7 +259,6 @@ export default function Orders() {
                     </select>
                 </div>
 
-                {/* TABEL DATA TRANSAKSI */}
                 <div className="bg-white dark:bg-zinc-900 rounded-3xl shadow-md border border-zinc-100 dark:border-zinc-800 overflow-hidden">
                     <div className="overflow-x-auto">
                         <table className="w-full text-left border-collapse">
@@ -259,92 +276,92 @@ export default function Orders() {
                                 </tr>
                             </thead>
                             <tbody className="divide-y divide-zinc-100 dark:divide-zinc-800/60 text-zinc-700 dark:text-zinc-300">
-                                {filteredOrders.map((order) => (
-                                    <tr key={order.id} className="hover:bg-zinc-50/60 dark:hover:bg-zinc-800/20 transition duration-150">
-                                        <td className="py-4 px-6 font-mono text-xs font-bold text-zinc-400">{order.id}</td>
-                                        <td className="py-4 px-6 font-bold text-zinc-900 dark:text-white text-base">{order.customer}</td>
-                                        
-                                        {/* 2. Ketentuan Format Baru Item Hardware dari array items */}
-                                        <td className="py-4 px-6">
-                                            <div className="flex flex-col gap-1">
-                                                {order.items?.map((item, index) => (
-                                                    <span
-                                                        key={index}
-                                                        className="
-                                                            bg-zinc-100
-                                                            dark:bg-zinc-800
-                                                            px-2
-                                                            py-1
-                                                            rounded-lg
-                                                            text-xs
-                                                            font-bold
-                                                            w-fit
-                                                        "
-                                                    >
-                                                        {item.product_name} x{item.qty}
-                                                    </span>
-                                                ))}
-                                            </div>
-                                        </td>
-
-                                        <td className="py-4 px-6 font-black text-blue-600 dark:text-blue-400 whitespace-nowrap">{formatRupiah(order.total)}</td>
-                                        
-                                        {/* Status Bayar */}
-                                        <td className="py-4 px-6">
-                                            <span className={`px-2.5 py-0.5 rounded text-xs font-bold ${order.payment === "PAID" || order.payment === "Lunas" ? "text-green-500 bg-green-500/10" : "text-amber-500 bg-amber-500/10"}`}>
-                                                {order.payment}
-                                            </span>
-                                        </td>
-                                        
-                                        {/* Metode Bayar */}
-                                        <td className="py-4 px-6">
-                                            <span className="bg-blue-50 text-blue-600 dark:bg-blue-950/20 dark:text-blue-400 px-2 py-1 rounded text-xs font-bold">
-                                                {order.payment_method || "COD"}
-                                            </span>
-                                        </td>
-                                        
-                                        {/* Status Alur Dropdown */}
-                                        <td className="py-4 px-6 text-center whitespace-nowrap">
-                                            <div className="flex justify-center items-center">
-                                                <div className={`relative inline-flex items-center gap-2 pl-3.5 pr-8 py-1.5 text-xs font-black rounded-full border tracking-wider transition ${getStatusStyle(order.status)}`}>
-                                                    <span className={`w-2 h-2 rounded-full shrink-0 ${getDotStyle(order.status)}`}></span>
-                                                    <span className="select-none pointer-events-none">{order.status}</span>
-                                                    <span className="absolute right-3 pointer-events-none text-[9px] opacity-70 font-sans">▼</span>
-
-                                                    <select
-                                                        value={order.status}
-                                                        onChange={(e) => updateStatus(order.id, e.target.value)}
-                                                        className="absolute inset-0 w-full h-full opacity-0 cursor-pointer z-20"
-                                                    >
-                                                        <option value="Pending" className="text-zinc-900 bg-white">Pending</option>
-                                                        <option value="Diproses" className="text-zinc-900 bg-white">Diproses</option>
-                                                        <option value="Dikirim" className="text-zinc-900 bg-white">Dikirim</option>
-                                                        <option value="Selesai" className="text-zinc-900 bg-white">Selesai</option>
-                                                        <option value="Dibatalkan" className="text-zinc-900 bg-white">Dibatalkan</option>
-                                                    </select>
+                                {filteredOrders.map((order) => {
+                                    // Pengecekan status untuk pewarnaan
+                                    const isLunas = order.payment === "PAID" || order.payment === "Lunas" || order.payment?.toUpperCase() === "LUNAS";
+                                    return (
+                                        <tr key={order.id} className="hover:bg-zinc-50/60 dark:hover:bg-zinc-800/20 transition duration-150">
+                                            <td className="py-4 px-6 font-mono text-xs font-bold text-zinc-400">{order.id}</td>
+                                            <td className="py-4 px-6 font-bold text-zinc-900 dark:text-white text-base">{order.customer}</td>
+                                            
+                                            <td className="py-4 px-6">
+                                                <div className="flex flex-col gap-1">
+                                                    {order.items?.map((item, index) => (
+                                                        <span
+                                                            key={index}
+                                                            className="
+                                                                bg-zinc-100
+                                                                dark:bg-zinc-800
+                                                                px-2
+                                                                py-1
+                                                                rounded-lg
+                                                                text-xs
+                                                                font-bold
+                                                                w-fit
+                                                            "
+                                                        >
+                                                            {item.product_name} x{item.qty}
+                                                        </span>
+                                                    ))}
                                                 </div>
-                                            </div>
-                                        </td>
+                                            </td>
 
-                                        <td className="py-4 px-6 text-xs text-zinc-400 dark:text-zinc-500 whitespace-nowrap">{order.date}</td>
-                                        <td className="py-4 px-6 text-center whitespace-nowrap">
-                                            <div className="flex gap-1.5 justify-center">
-                                                <button
-                                                    onClick={() => detailPesanan(order)}
-                                                    className="bg-blue-50 text-blue-600 dark:bg-blue-900/20 dark:text-blue-400 px-3 py-1.5 rounded-xl text-xs font-bold hover:opacity-80 transition"
-                                                >
-                                                    Detail
-                                                </button>
-                                                <button
-                                                    onClick={() => hapusPesanan(order.id)}
-                                                    className="bg-red-50 text-red-600 dark:bg-red-900/20 dark:text-red-400 px-3 py-1.5 rounded-xl text-xs font-bold hover:opacity-80 transition"
-                                                >
-                                                    Hapus
-                                                </button>
-                                            </div>
-                                        </td>
-                                    </tr>
-                                ))}
+                                            <td className="py-4 px-6 font-black text-blue-600 dark:text-blue-400 whitespace-nowrap">{formatRupiah(order.total)}</td>
+                                            
+                                            <td className="py-4 px-6">
+                                                <span className={`uppercase px-2.5 py-0.5 rounded text-xs font-bold ${isLunas ? "text-green-500 bg-green-500/10" : "text-amber-500 bg-amber-500/10"}`}>
+                                                    {order.payment}
+                                                </span>
+                                            </td>
+                                            
+                                            <td className="py-4 px-6">
+                                                <span className="bg-blue-50 text-blue-600 dark:bg-blue-950/20 dark:text-blue-400 px-2 py-1 rounded text-xs font-bold">
+                                                    {order.payment_method || "COD"}
+                                                </span>
+                                            </td>
+                                            
+                                            <td className="py-4 px-6 text-center whitespace-nowrap">
+                                                <div className="flex justify-center items-center">
+                                                    <div className={`relative inline-flex items-center gap-2 pl-3.5 pr-8 py-1.5 text-xs font-black rounded-full border tracking-wider transition ${getStatusStyle(order.status)}`}>
+                                                        <span className={`w-2 h-2 rounded-full shrink-0 ${getDotStyle(order.status)}`}></span>
+                                                        <span className="select-none pointer-events-none">{order.status}</span>
+                                                        <span className="absolute right-3 pointer-events-none text-[9px] opacity-70 font-sans">▼</span>
+
+                                                        <select
+                                                            value={order.status}
+                                                            onChange={(e) => updateStatus(order.id, e.target.value)}
+                                                            className="absolute inset-0 w-full h-full opacity-0 cursor-pointer z-20"
+                                                        >
+                                                            <option value="Pending" className="text-zinc-900 bg-white">Pending</option>
+                                                            <option value="Diproses" className="text-zinc-900 bg-white">Diproses</option>
+                                                            <option value="Dikirim" className="text-zinc-900 bg-white">Dikirim</option>
+                                                            <option value="Selesai" className="text-zinc-900 bg-white">Selesai</option>
+                                                            <option value="Dibatalkan" className="text-zinc-900 bg-white">Dibatalkan</option>
+                                                        </select>
+                                                    </div>
+                                                </div>
+                                            </td>
+
+                                            <td className="py-4 px-6 text-xs text-zinc-400 dark:text-zinc-500 whitespace-nowrap">{order.date}</td>
+                                            <td className="py-4 px-6 text-center whitespace-nowrap">
+                                                <div className="flex gap-1.5 justify-center">
+                                                    <button
+                                                        onClick={() => detailPesanan(order)}
+                                                        className="bg-blue-50 text-blue-600 dark:bg-blue-900/20 dark:text-blue-400 px-3 py-1.5 rounded-xl text-xs font-bold hover:opacity-80 transition"
+                                                    >
+                                                        Detail
+                                                    </button>
+                                                    <button
+                                                        onClick={() => hapusPesanan(order.id)}
+                                                        className="bg-red-50 text-red-600 dark:bg-red-900/20 dark:text-red-400 px-3 py-1.5 rounded-xl text-xs font-bold hover:opacity-80 transition"
+                                                    >
+                                                        Hapus
+                                                    </button>
+                                                </div>
+                                            </td>
+                                        </tr>
+                                    );
+                                })}
                             </tbody>
                         </table>
                     </div>
@@ -387,20 +404,34 @@ export default function Orders() {
                                 />
                             </div>
 
+                            <div>
+                                <label className="block text-xs font-bold text-zinc-400 uppercase tracking-wider mb-1">Total Harga (IDR)</label>
+                                <input
+                                    type="number"
+                                    required
+                                    placeholder="Contoh: 8000000"
+                                    className="w-full bg-zinc-50 dark:bg-zinc-800 text-zinc-900 dark:text-white border dark:border-zinc-700 rounded-xl p-2.5 text-sm outline-none focus:ring-2 focus:ring-blue-500 transition font-bold"
+                                    value={form.total}
+                                    onChange={(e) => setForm({ ...form, total: e.target.value })}
+                                />
+                            </div>
+
                             <div className="grid grid-cols-2 gap-3">
                                 <div>
-                                    <label className="block text-xs font-bold text-zinc-400 uppercase tracking-wider mb-1">Total Harga (IDR)</label>
-                                    <input
-                                        type="number"
-                                        required
-                                        placeholder="Contoh: 8000000"
+                                    <label className="block text-xs font-bold text-zinc-400 uppercase tracking-wider mb-1">Metode Bayar</label>
+                                    <select
                                         className="w-full bg-zinc-50 dark:bg-zinc-800 text-zinc-900 dark:text-white border dark:border-zinc-700 rounded-xl p-2.5 text-sm outline-none focus:ring-2 focus:ring-blue-500 transition font-bold"
-                                        value={form.total}
-                                        onChange={(e) => setForm({ ...form, total: e.target.value })}
-                                    />
+                                        value={form.payment_method}
+                                        onChange={handlePaymentMethodChange}
+                                    >
+                                        <option value="Transfer Bank">🏦 Transfer Bank</option>
+                                        <option value="DANA">🔵 DANA</option>
+                                        <option value="OVO">🟣 OVO</option>
+                                        <option value="COD">🛵 COD</option>
+                                    </select>
                                 </div>
                                 <div>
-                                    <label className="block text-xs font-bold text-zinc-400 uppercase tracking-wider mb-1">Verifikasi Finansial</label>
+                                    <label className="block text-xs font-bold text-zinc-400 uppercase tracking-wider mb-1">Status Bayar</label>
                                     <select
                                         className="w-full bg-zinc-50 dark:bg-zinc-800 text-zinc-900 dark:text-white border dark:border-zinc-700 rounded-xl p-2.5 text-sm outline-none focus:ring-2 focus:ring-blue-500 transition font-bold"
                                         value={form.payment}
@@ -432,7 +463,7 @@ export default function Orders() {
                 </div>
             )}
 
-            {/* 6 & 7. MODAL DETAIL PESANAN YANG DIPERBAIKI */}
+            {/* MODAL DETAIL */}
             {selectedOrder && (
                 <div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-50 p-4">
                     <div className="bg-white dark:bg-zinc-900 border border-zinc-100 dark:border-zinc-800 p-6 rounded-3xl w-full max-w-md shadow-2xl text-zinc-900 dark:text-white">
@@ -443,19 +474,30 @@ export default function Orders() {
 
                         <div className="space-y-3.5 bg-zinc-50 dark:bg-zinc-800/40 p-4 rounded-2xl border dark:border-zinc-800/80">
                             
-                            {/* Kode Order */}
                             <div className="flex justify-between items-center text-sm border-b border-zinc-100 dark:border-zinc-800/60 pb-2.5">
                                 <span className="font-bold text-zinc-400 text-xs uppercase tracking-wider">Kode Order</span>
                                 <span className="font-mono font-bold text-blue-600 dark:text-blue-400">{selectedOrder.id}</span>
                             </div>
 
-                            {/* Customer */}
                             <div className="flex justify-between items-center text-sm border-b border-zinc-100 dark:border-zinc-800/60 pb-2.5">
                                 <span className="font-bold text-zinc-400 text-xs uppercase tracking-wider">Customer</span>
                                 <span className="font-black text-zinc-950 dark:text-white text-base">{selectedOrder.customer}</span>
                             </div>
 
-                            {/* Semua Item Hardware (.items?.map) */}
+                            <div className="flex justify-between items-center text-sm border-b border-zinc-100 dark:border-zinc-800/60 pb-2.5">
+                                <span className="font-bold text-zinc-400 text-xs uppercase tracking-wider">Nomor Telepon</span>
+                                <span className="font-medium text-zinc-700 dark:text-zinc-300">
+                                    {selectedOrder.phone || "-"}
+                                </span>
+                            </div>
+
+                            <div className="border-b border-zinc-100 dark:border-zinc-800/60 pb-2.5">
+                                <span className="block font-bold text-zinc-400 text-xs uppercase tracking-wider mb-2">Alamat Pengiriman</span>
+                                <div className="bg-zinc-100 dark:bg-zinc-800 rounded-xl p-3 text-xs leading-relaxed text-zinc-700 dark:text-zinc-300">
+                                    {selectedOrder.address || "-"}
+                                </div>
+                            </div>
+
                             <div className="border-b border-zinc-100 dark:border-zinc-800/60 pb-2.5">
                                 <span className="block font-bold text-zinc-400 text-xs uppercase tracking-wider mb-2">Semua Item Hardware</span>
                                 <div className="flex flex-col gap-1.5 max-h-24 overflow-y-auto">
@@ -468,27 +510,23 @@ export default function Orders() {
                                 </div>
                             </div>
 
-                            {/* Total Nilai */}
                             <div className="flex justify-between items-center text-sm border-b border-zinc-100 dark:border-zinc-800/60 pb-2.5">
                                 <span className="font-bold text-zinc-400 text-xs uppercase tracking-wider">Total</span>
                                 <span className="font-black text-blue-600 dark:text-blue-400">{formatRupiah(selectedOrder.total)}</span>
                             </div>
 
-                            {/* Metode Pembayaran */}
                             <div className="flex justify-between items-center text-sm border-b border-zinc-100 dark:border-zinc-800/60 pb-2.5">
                                 <span className="font-bold text-zinc-400 text-xs uppercase tracking-wider">Metode Pembayaran</span>
                                 <span className="font-medium text-zinc-700 dark:text-zinc-300">{selectedOrder.payment_method || "COD"}</span>
                             </div>
 
-                            {/* Status Pembayaran */}
                             <div className="flex justify-between items-center text-sm border-b border-zinc-100 dark:border-zinc-800/60 pb-2.5">
                                 <span className="font-bold text-zinc-400 text-xs uppercase tracking-wider">Status Pembayaran</span>
-                                <span className={`font-bold ${selectedOrder.payment === "PAID" || selectedOrder.payment === "Lunas" ? "text-green-500" : "text-amber-500"}`}>
+                                <span className={`font-bold ${selectedOrder.payment === "PAID" || selectedOrder.payment === "Lunas" || selectedOrder.payment?.toUpperCase() === "LUNAS" ? "text-green-500" : "text-amber-500"}`}>
                                     {selectedOrder.payment}
                                 </span>
                             </div>
 
-                            {/* Status Pengiriman */}
                             <div className="flex justify-between items-center text-sm border-b border-zinc-100 dark:border-zinc-800/60 pb-2.5">
                                 <span className="font-bold text-zinc-400 text-xs uppercase tracking-wider">Status Pengiriman</span>
                                 <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 text-[10px] font-black rounded-lg uppercase border tracking-wider ${getStatusStyle(selectedOrder.status)}`}>
@@ -497,7 +535,6 @@ export default function Orders() {
                                 </span>
                             </div>
 
-                            {/* Tracking Number (Ketentuan Baru) */}
                             <div className="flex justify-between items-center text-sm border-b border-zinc-100 dark:border-zinc-800/60 pb-2.5">
                                 <span className="font-bold text-zinc-400 text-xs uppercase tracking-wider">Tracking Number</span>
                                 <span className="font-mono text-xs font-bold tracking-wide text-zinc-700 dark:text-zinc-300">
@@ -505,7 +542,6 @@ export default function Orders() {
                                 </span>
                             </div>
 
-                            {/* Tanggal */}
                             <div className="flex justify-between items-center text-sm">
                                 <span className="font-bold text-zinc-400 text-xs uppercase tracking-wider">Tanggal</span>
                                 <span className="font-medium text-zinc-700 dark:text-zinc-300">{selectedOrder.date}</span>
